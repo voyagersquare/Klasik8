@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 var params by remember { mutableStateOf(settingsStore.load()) }
+                var customPresets by remember { mutableStateOf(settingsStore.loadCustomPresets()) }
                 var capabilities by remember { mutableStateOf(CameraCapabilities()) }
                 var isRecording by remember { mutableStateOf(false) }
                 var isPaused by remember { mutableStateOf(false) }
@@ -315,6 +316,7 @@ class MainActivity : ComponentActivity() {
                 if (showFilmLab) {
                     FilmLabSheet(
                         params = params,
+                        customPresets = customPresets,
                         onParamsChange = { updated ->
                             if (updated.audioMode.needsMicPermission &&
                                 ContextCompat.checkSelfPermission(
@@ -324,6 +326,44 @@ class MainActivity : ComponentActivity() {
                                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                             params = updated
+                        },
+                        onSaveCustomPreset = { name, currentParams ->
+                            val existingIndex = customPresets.indexOfFirst {
+                                it.name.equals(name, ignoreCase = true)
+                            }
+                            val updatedList = if (existingIndex >= 0) {
+                                customPresets.toMutableList().apply {
+                                    this[existingIndex] = this[existingIndex].copy(
+                                        name = name,
+                                        params = currentParams
+                                    )
+                                }
+                            } else {
+                                customPresets + com.voyagersquare.klasik8.data.SavedPreset(
+                                    id = "p_${System.currentTimeMillis()}",
+                                    name = name,
+                                    params = currentParams
+                                )
+                            }
+                            customPresets = updatedList
+                            settingsStore.saveCustomPresets(updatedList)
+                            showBanner("Preset „$name“ spremljen.")
+                        },
+                        onUpdateCustomPreset = { id, currentParams ->
+                            val targetName = customPresets.firstOrNull { it.id == id }?.name ?: "Preset"
+                            val updatedList = customPresets.map {
+                                if (it.id == id) it.copy(params = currentParams) else it
+                            }
+                            customPresets = updatedList
+                            settingsStore.saveCustomPresets(updatedList)
+                            showBanner("Preset „$targetName“ ažuriran.")
+                        },
+                        onDeleteCustomPreset = { id ->
+                            val targetName = customPresets.firstOrNull { it.id == id }?.name ?: "Preset"
+                            val updatedList = customPresets.filterNot { it.id == id }
+                            customPresets = updatedList
+                            settingsStore.saveCustomPresets(updatedList)
+                            showBanner("Preset „$targetName“ obrisan.")
                         },
                         onDismiss = { showFilmLab = false }
                     )

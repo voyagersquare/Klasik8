@@ -1,6 +1,8 @@
 package com.voyagersquare.klasik8.data
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("klasik8_prefs", Context.MODE_PRIVATE)
@@ -61,5 +63,81 @@ class SettingsStore(context: Context) {
             .putFloat("softness", params.softness)
             .putFloat("vignette", params.vignette)
             .apply()
+    }
+
+    fun loadCustomPresets(): List<SavedPreset> {
+        val raw = prefs.getString("custom_presets_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val name = obj.optString("name").trim().takeIf { it.isNotEmpty() } ?: continue
+                    val p = obj.getJSONObject("params")
+                    val stockId = p.optInt("stock_id", FilmStock.KODA_50.id)
+                    val gateId = p.optInt("gate_id", GateFormat.ROUNDED_4_3.id)
+                    val fps = p.optInt("fps", 16).takeIf { it in FilmParameters.AVAILABLE_FPS } ?: 16
+                    val resName = p.optString("resolution", RecordingResolution.FHD_1080.name)
+                    val audioName = p.optString("audio_mode", AudioMode.SILENT.name)
+
+                    add(
+                        SavedPreset(
+                            id = id,
+                            name = name,
+                            params = FilmParameters(
+                                stock = FilmStock.entries.firstOrNull { it.id == stockId } ?: FilmStock.KODA_50,
+                                gateFormat = GateFormat.entries.firstOrNull { it.id == gateId } ?: GateFormat.ROUNDED_4_3,
+                                fps = fps,
+                                resolution = runCatching { RecordingResolution.valueOf(resName) }
+                                    .getOrDefault(RecordingResolution.FHD_1080),
+                                audioMode = runCatching { AudioMode.valueOf(audioName) }
+                                    .getOrDefault(AudioMode.SILENT),
+                                lockLandscape4x3 = p.optBoolean("lock_landscape_4x3", true),
+                                grain = p.optDouble("grain", 0.72).toFloat().coerceIn(0f, 1f),
+                                weave = p.optDouble("weave", 0.62).toFloat().coerceIn(0f, 1f),
+                                dirt = p.optDouble("dirt", 0.65).toFloat().coerceIn(0f, 1f),
+                                scratches = p.optDouble("scratches", 0.46).toFloat().coerceIn(0f, 1f),
+                                flicker = p.optDouble("flicker", 0.60).toFloat().coerceIn(0f, 1f),
+                                colorStrength = p.optDouble("color_strength", 1.0).toFloat().coerceIn(0f, 1f),
+                                softness = p.optDouble("softness", 0.24).toFloat().coerceIn(0f, 1f),
+                                vignette = p.optDouble("vignette", 0.46).toFloat().coerceIn(0f, 1f)
+                            )
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCustomPresets(presets: List<SavedPreset>) {
+        val arr = JSONArray()
+        presets.forEach { preset ->
+            val p = preset.params
+            val pObj = JSONObject().apply {
+                put("stock_id", p.stock.id)
+                put("gate_id", p.gateFormat.id)
+                put("fps", p.fps)
+                put("resolution", p.resolution.name)
+                put("audio_mode", p.audioMode.name)
+                put("lock_landscape_4x3", p.lockLandscape4x3)
+                put("grain", p.grain.toDouble())
+                put("weave", p.weave.toDouble())
+                put("dirt", p.dirt.toDouble())
+                put("scratches", p.scratches.toDouble())
+                put("flicker", p.flicker.toDouble())
+                put("color_strength", p.colorStrength.toDouble())
+                put("softness", p.softness.toDouble())
+                put("vignette", p.vignette.toDouble())
+            }
+            arr.put(
+                JSONObject().apply {
+                    put("id", preset.id)
+                    put("name", preset.name.trim())
+                    put("params", pObj)
+                }
+            )
+        }
+        prefs.edit().putString("custom_presets_json", arr.toString()).apply()
     }
 }

@@ -51,4 +51,18 @@ class FilmSimulationStateTest {
         assertTrue("Lens softness should stay subtle (<= 0.30)", auth.softness <= 0.30f)
         assertEquals(16, auth.fps)
     }
+
+    @Test
+    fun `saved preset summary and equality work accurately`() {
+        val custom = FilmParameters(
+            stock = com.voyagersquare.klasik8.data.FilmStock.KODA_II,
+            gateFormat = com.voyagersquare.klasik8.data.GateFormat.SQUARE_1_1,
+            fps = 18,
+            resolution = com.voyagersquare.klasik8.data.RecordingResolution.HD_720,
+            softness = 0.85f
+        )
+        val saved = com.voyagersquare.klasik8.data.SavedPreset(id = "p_1", name = "Plastična 18", params = custom)
+        assertEquals("KODA II • 18 fps • 1:1 • 720p", saved.summary())
+        assertEquals(custom, saved.params)
+    }
 }

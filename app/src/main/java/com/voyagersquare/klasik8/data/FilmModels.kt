@@ -82,6 +82,15 @@ enum class ClassicPreset(val label: String) {
     AGED_REEL("Stara rola")
 }
 
+data class SavedPreset(
+    val id: String,
+    val name: String,
+    val params: FilmParameters
+) {
+    fun summary(): String =
+        "${params.stock.code} • ${params.fps} fps • ${params.gateFormat.shortLabel} • ${params.resolution.shortLabel}"
+}
+
 data class FilmParameters(
     val stock: FilmStock = FilmStock.KODA_50,
     val gateFormat: GateFormat = GateFormat.ROUNDED_4_3,
