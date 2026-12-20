@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 var params by remember { mutableStateOf(settingsStore.load()) }
                 var capabilities by remember { mutableStateOf(CameraCapabilities()) }
                 var isRecording by remember { mutableStateOf(false) }
+                var isPaused by remember { mutableStateOf(false) }
                 var recordingElapsedSec by remember { mutableLongStateOf(0L) }
                 var currentZoom by remember { mutableStateOf(1.0f) }
                 var currentEv by remember { mutableIntStateOf(0) }
@@ -194,10 +195,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Elapsed recording timer
+                // Elapsed recording timer (pauses cleanly while recording is paused!)
                 LaunchedEffect(isRecording) {
-                    recordingElapsedSec = 0L
-                    while (isRecording) {
+                    if (isRecording) recordingElapsedSec = 0L
+                }
+                LaunchedEffect(isRecording, isPaused) {
+                    while (isRecording && !isPaused) {
                         delay(1000)
                         recordingElapsedSec++
                     }
@@ -207,6 +210,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     onUiRecordingStopped = { msg ->
                         isRecording = false
+                        isPaused = false
                         msg?.let { showBanner(it) }
                         refreshGallery()
                     }
@@ -227,6 +231,7 @@ class MainActivity : ComponentActivity() {
                     params = params,
                     capabilities = capabilities,
                     isRecording = isRecording,
+                    isPaused = isPaused,
                     recordingElapsedSec = recordingElapsedSec,
                     currentZoom = currentZoom,
                     currentEv = currentEv,
@@ -263,10 +268,20 @@ class MainActivity : ComponentActivity() {
                             val started = startRecording(params.copy(audioMode = effectiveAudio), isLandscape)
                             if (started) {
                                 isRecording = true
+                                isPaused = false
                                 SoundFeedback.playShutterClick(start = true)
                             } else {
                                 showBanner("Pokretanje snimanja nije uspjelo.")
                             }
+                        }
+                    },
+                    onPauseToggle = {
+                        if (isRecording) {
+                            val nextPaused = !isPaused
+                            isPaused = nextPaused
+                            glRenderer.setRecordingPaused(nextPaused)
+                            activeRecorder?.setPaused(nextPaused)
+                            SoundFeedback.playShutterClick(start = !nextPaused)
                         }
                     },
                     onZoomSelected = { z ->

@@ -108,6 +108,10 @@ class VideoRecorderEngine(
         }
     }
 
+    fun setPaused(paused: Boolean) {
+        audioEngine?.isPaused = paused
+    }
+
     fun drainVideo(endOfStream: Boolean = false) {
         val enc = videoCodec ?: return
         if (released) return

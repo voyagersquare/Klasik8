@@ -36,6 +36,7 @@ class AudioRecorderEngine(
     private var audioRecord: AudioRecord? = null
     private var workerThread: Thread? = null
     @Volatile private var running = false
+    @Volatile var isPaused = false
     private var totalSamplesWritten = 0L
 
     fun start(): Boolean {
@@ -107,6 +108,16 @@ class AudioRecorderEngine(
         var motorPhase = 0.0
 
         while (running) {
+            if (isPaused) {
+                if (mode.needsMicPermission) {
+                    // Drain mic buffer to prevent overflow/stalling on resume
+                    audioRecord?.read(pcmBytes, 0, pcmBytes.size)
+                } else {
+                    Thread.sleep(15)
+                }
+                continue
+            }
+
             val bytesRead = if (mode == AudioMode.MOTOR) {
                 // Generate warm gentle mechanical spring-wound 8mm whir & shutter tick
                 val bb = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)

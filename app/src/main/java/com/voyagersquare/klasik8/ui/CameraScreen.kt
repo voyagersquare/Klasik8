@@ -1,7 +1,6 @@
 package com.voyagersquare.klasik8.ui
 
 import android.graphics.Bitmap
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -11,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,8 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.res.painterResource
-import com.voyagersquare.klasik8.R
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -62,13 +60,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.voyagersquare.klasik8.R
 import com.voyagersquare.klasik8.camera.CameraCapabilities
 import com.voyagersquare.klasik8.data.FilmParameters
 import com.voyagersquare.klasik8.data.FilmStock
@@ -77,7 +78,6 @@ import com.voyagersquare.klasik8.gl.Classic8Renderer
 import com.voyagersquare.klasik8.ui.theme.KlasikPalette
 import kotlinx.coroutines.delay
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -87,6 +87,7 @@ fun CameraScreen(
     params: FilmParameters,
     capabilities: CameraCapabilities,
     isRecording: Boolean,
+    isPaused: Boolean,
     recordingElapsedSec: Long,
     currentZoom: Float,
     currentEv: Int,
@@ -97,6 +98,7 @@ fun CameraScreen(
     onRequestPermission: () -> Unit,
     onParamsChange: (FilmParameters) -> Unit,
     onRecordToggle: () -> Unit,
+    onPauseToggle: () -> Unit,
     onZoomSelected: (Float) -> Unit,
     onEvChange: (Int) -> Unit,
     onTorchToggle: () -> Unit,
@@ -117,7 +119,7 @@ fun CameraScreen(
     LaunchedEffect(focusPoint) {
         if (focusPoint != null) {
             showFocusUi = true
-            delay(2600)
+            delay(1800)
             showFocusUi = false
         }
     }
@@ -163,7 +165,7 @@ fun CameraScreen(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // --- TOP VINTAGE CAMERA PLATE ---
+            // --- TOP VINTAGE CAMERA PLATE (clean — FPS badge moved to bottom row left of REC) ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -171,63 +173,65 @@ fun CameraScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)
-                            .alpha(if (isRecording) recAlpha else 0.35f)
+                            .alpha(
+                                when {
+                                    isRecording && !isPaused -> recAlpha
+                                    isRecording && isPaused -> 0.95f
+                                    else -> 0.35f
+                                }
+                            )
                             .clip(CircleShape)
-                            .background(if (isRecording) KlasikPalette.RecRedGlow else KlasikPalette.AmberLamp)
+                            .background(
+                                if (isRecording && !isPaused) KlasikPalette.RecRedGlow
+                                else KlasikPalette.AmberLamp
+                            )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = if (isRecording) "REC  $timerText" else "KLASIK 8",
+                            text = when {
+                                isRecording && isPaused -> "PAUZA  $timerText"
+                                isRecording -> "REC  $timerText"
+                                else -> "KLASIK 8"
+                            },
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.8.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = if (isRecording) KlasikPalette.RecRedGlow else KlasikPalette.Cream
+                            maxLines = 1,
+                            color = when {
+                                isRecording && isPaused -> KlasikPalette.AmberLamp
+                                isRecording -> KlasikPalette.RecRedGlow
+                                else -> KlasikPalette.Cream
+                            }
                         )
                         Text(
-                            text = if (isRecording) "$metersText  •  ${params.stock.code}" else "${params.gateFormat.shortLabel}  •  ${params.resolution.shortLabel}  •  ${params.audioMode.shortLabel}",
+                            text = if (isRecording) "$metersText  •  ${params.stock.code}"
+                            else "${params.gateFormat.shortLabel}  •  ${params.resolution.shortLabel}  •  ${params.audioMode.shortLabel}",
                             fontSize = 9.sp,
                             letterSpacing = 0.8.sp,
                             fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = KlasikPalette.CreamMuted
                         )
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Quick FPS cycle badge (12 -> 16 -> 18 -> 24)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(KlasikPalette.MetalPanel)
-                            .border(1.dp, KlasikPalette.MetalBorder, RoundedCornerShape(5.dp))
-                            .clickable(enabled = !isRecording) {
-                                val list = FilmParameters.AVAILABLE_FPS
-                                val next = list[(list.indexOf(params.fps) + 1) % list.size]
-                                onParamsChange(params.copy(fps = next))
-                            }
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = "${params.fps} FPS",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = KlasikPalette.Brass
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(4.dp))
-
                     if (capabilities.hasFlash) {
                         IconButton(onClick = onTorchToggle, modifier = Modifier.size(38.dp)) {
                             Icon(
-                                painter = painterResource(if (torchEnabled) R.drawable.ic_flash_on else R.drawable.ic_flash_off),
+                                painter = painterResource(
+                                    if (torchEnabled) R.drawable.ic_flash_on else R.drawable.ic_flash_off
+                                ),
                                 contentDescription = "Svjetlo",
                                 tint = if (torchEnabled) KlasikPalette.AmberLamp else KlasikPalette.CreamMuted,
                                 modifier = Modifier.size(20.dp)
@@ -246,7 +250,7 @@ fun CameraScreen(
                 }
             }
 
-            // --- CENTER LIVE 8MM VIEWFINDER ---
+            // --- CENTER LIVE 8MM VIEWFINDER (completely clean — zoom & EV sliders sit underneath) ---
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -299,76 +303,6 @@ fun CameraScreen(
                             )
                         }
                     }
-
-                    // Lens / Zoom stops floating neatly at bottom-center of viewfinder
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color.Black.copy(alpha = 0.56f))
-                            .border(0.8.dp, KlasikPalette.MetalBorder.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        capabilities.quickZoomStops.forEach { stop ->
-                            val selected = abs(currentZoom - stop) < 0.18f
-                            val label = if (stop < 1f) String.format(Locale.US, "%.1f×", stop) else "${stop.roundToInt()}×"
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (selected) KlasikPalette.Brass else Color.Transparent)
-                                    .clickable { onZoomSelected(stop) }
-                                    .padding(horizontal = 9.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = if (selected) KlasikPalette.BodyBlack else KlasikPalette.Cream
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Floating compact EV exposure slider when focus reticle is active
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showFocusUi && capabilities.maxEv > capabilities.minEv,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black.copy(alpha = 0.70f))
-                            .border(0.8.dp, KlasikPalette.MetalBorder, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "EV ${if (currentEv > 0) "+$currentEv" else "$currentEv"}",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = KlasikPalette.Brass,
-                            modifier = Modifier.width(42.dp)
-                        )
-                        Slider(
-                            value = currentEv.toFloat(),
-                            onValueChange = { onEvChange(it.roundToInt()) },
-                            valueRange = capabilities.minEv.toFloat()..capabilities.maxEv.toFloat(),
-                            modifier = Modifier.width(150.dp),
-                            colors = SliderDefaults.colors(
-                                thumbColor = KlasikPalette.Cream,
-                                activeTrackColor = KlasikPalette.Brass,
-                                inactiveTrackColor = KlasikPalette.MetalBorder
-                            )
-                        )
-                    }
                 }
 
                 // Status / saved toast banner
@@ -397,6 +331,46 @@ fun CameraScreen(
                         }
                     }
                 }
+            }
+
+            // --- VINTAGE ZOOM & EV RULER SLIDERS BELOW VIEWFINDER ---
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                // ZOOM slider (tap label to reset to 1.0x)
+                val minZ = capabilities.minZoom.coerceAtLeast(0.5f)
+                val maxZ = capabilities.maxZoom.coerceAtLeast(minZ + 0.5f)
+                RulerControlSlider(
+                    label = "ZOOM",
+                    valueText = String.format(Locale.US, "%.1f×", currentZoom),
+                    value = currentZoom.coerceIn(minZ, maxZ),
+                    valueRange = minZ..maxZ,
+                    centerTickFraction = if (1.0f in minZ..maxZ) (1.0f - minZ) / (maxZ - minZ) else null,
+                    onLabelClick = { onZoomSelected(1.0f.coerceIn(minZ, maxZ)) },
+                    onValueChange = onZoomSelected
+                )
+
+                // EV exposure compensation slider (tap label to reset to 0.0)
+                val evEnabled = capabilities.maxEv > capabilities.minEv
+                val evStops = currentEv * capabilities.evStep
+                val evLabel = when {
+                    currentEv > 0 -> String.format(Locale.US, "+%.1f", evStops)
+                    currentEv < 0 -> String.format(Locale.US, "%.1f", evStops)
+                    else -> " 0.0"
+                }
+                RulerControlSlider(
+                    label = "EV",
+                    valueText = evLabel,
+                    value = currentEv.toFloat(),
+                    valueRange = if (evEnabled) capabilities.minEv.toFloat()..capabilities.maxEv.toFloat() else -1f..1f,
+                    centerTickFraction = 0.5f,
+                    enabled = evEnabled,
+                    onLabelClick = { if (evEnabled) onEvChange(0) },
+                    onValueChange = { if (evEnabled) onEvChange(it.roundToInt()) }
+                )
             }
 
             // --- BOTTOM CONTROL DECK ---
@@ -448,20 +422,20 @@ fun CameraScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Main transport row: Gallery | Crimson REC trigger | Camera Flip
+                // Main transport row: Gallery | FPS | Crimson REC | Pause/Resume || | Flip Cam
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 28.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Gallery thumbnail button
+                    // 1. Gallery thumbnail button
                     Box(
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(KlasikPalette.MetalPanel)
                             .border(1.2.dp, KlasikPalette.MetalBorder, RoundedCornerShape(10.dp))
@@ -480,12 +454,51 @@ fun CameraScreen(
                                 painter = painterResource(R.drawable.ic_photo_library),
                                 contentDescription = "Arhiva snimaka",
                                 tint = KlasikPalette.CreamMuted,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
 
-                    // Tactile crimson Bolex-style shutter trigger
+                    // 2. FPS selector box (moved here, left of REC button)
+                    Box(
+                        modifier = Modifier
+                            .width(54.dp)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(KlasikPalette.MetalPanel)
+                            .border(
+                                width = 1.2.dp,
+                                color = if (isRecording) KlasikPalette.MetalBorder.copy(alpha = 0.5f) else KlasikPalette.Brass.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable(enabled = !isRecording) {
+                                val list = FilmParameters.AVAILABLE_FPS
+                                val next = list[(list.indexOf(params.fps) + 1) % list.size]
+                                onParamsChange(params.copy(fps = next))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${params.fps}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 14.sp,
+                                color = if (isRecording) KlasikPalette.CreamMuted else KlasikPalette.Brass
+                            )
+                            Text(
+                                text = "FPS",
+                                fontSize = 8.sp,
+                                letterSpacing = 0.8.sp,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 9.sp,
+                                color = KlasikPalette.CreamMuted
+                            )
+                        }
+                    }
+
+                    // 3. Tactile crimson Bolex-style shutter trigger
                     val innerSize by animateDpAsState(
                         targetValue = if (isRecording) 30.dp else 56.dp,
                         animationSpec = tween(180),
@@ -502,7 +515,15 @@ fun CameraScreen(
                             .size(76.dp)
                             .clip(CircleShape)
                             .background(KlasikPalette.MetalPanel)
-                            .border(3.dp, if (isRecording) KlasikPalette.RecRedGlow else KlasikPalette.Brass, CircleShape)
+                            .border(
+                                3.dp,
+                                when {
+                                    isRecording && isPaused -> KlasikPalette.AmberLamp
+                                    isRecording -> KlasikPalette.RecRedGlow
+                                    else -> KlasikPalette.Brass
+                                },
+                                CircleShape
+                            )
                             .clickable(onClick = onRecordToggle),
                         contentAlignment = Alignment.Center
                     ) {
@@ -514,10 +535,45 @@ fun CameraScreen(
                         )
                     }
 
-                    // Switch front/rear camera
+                    // 4. Pause / Resume button (|| / ▶), right of REC button
                     Box(
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isRecording && isPaused) KlasikPalette.AmberLamp.copy(alpha = 0.22f)
+                                else KlasikPalette.MetalPanel
+                            )
+                            .border(
+                                width = 1.2.dp,
+                                color = when {
+                                    isRecording && isPaused -> KlasikPalette.AmberLamp
+                                    isRecording -> KlasikPalette.Cream.copy(alpha = 0.8f)
+                                    else -> KlasikPalette.MetalBorder.copy(alpha = 0.55f)
+                                },
+                                shape = CircleShape
+                            )
+                            .clickable(enabled = isRecording, onClick = onPauseToggle),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isRecording && isPaused) R.drawable.ic_play else R.drawable.ic_pause
+                            ),
+                            contentDescription = if (isPaused) "Nastavi snimanje" else "Pauziraj snimanje",
+                            tint = when {
+                                isRecording && isPaused -> KlasikPalette.AmberLamp
+                                isRecording -> KlasikPalette.Cream
+                                else -> KlasikPalette.MetalBorder
+                            },
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    // 5. Switch front/rear camera
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(KlasikPalette.MetalPanel)
                             .border(1.2.dp, KlasikPalette.MetalBorder, CircleShape)
@@ -528,11 +584,112 @@ fun CameraScreen(
                             painter = painterResource(R.drawable.ic_cameraswitch),
                             contentDescription = "Promijeni kameru",
                             tint = if (isRecording) KlasikPalette.MetalBorder else KlasikPalette.Cream,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RulerControlSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    centerTickFraction: Float?,
+    enabled: Boolean = true,
+    onLabelClick: () -> Unit,
+    onValueChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                fontFamily = FontFamily.Monospace,
+                color = if (enabled) KlasikPalette.CreamMuted else KlasikPalette.MetalBorder,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(enabled = enabled, onClick = onLabelClick)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+            Text(
+                text = valueText,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                color = if (enabled) KlasikPalette.Brass else KlasikPalette.MetalBorder,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(enabled = enabled, onClick = onLabelClick)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // Subtle vintage cine-lens ruler tick marks peeking above & below the track
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .padding(horizontal = 10.dp)
+            ) {
+                val ticks = 20
+                val midY = size.height / 2f
+                for (i in 0..ticks) {
+                    val frac = i.toFloat() / ticks
+                    val x = size.width * frac
+                    val isMajor = i % 5 == 0
+                    val isCenter = centerTickFraction != null && kotlin.math.abs(frac - centerTickFraction) < 0.04f
+                    val tickHalf = when {
+                        isCenter -> size.height * 0.48f
+                        isMajor -> size.height * 0.38f
+                        else -> size.height * 0.24f
+                    }
+                    val color = when {
+                        isCenter -> KlasikPalette.Brass.copy(alpha = 0.90f)
+                        isMajor -> KlasikPalette.CreamMuted.copy(alpha = 0.65f)
+                        else -> KlasikPalette.MetalBorder.copy(alpha = 0.85f)
+                    }
+                    drawLine(
+                        color = color,
+                        start = Offset(x, midY - tickHalf),
+                        end = Offset(x, midY + tickHalf),
+                        strokeWidth = if (isCenter) 2.4f else if (isMajor) 1.7f else 1.1f
+                    )
+                }
+            }
+
+            Slider(
+                value = value,
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                enabled = enabled,
+                colors = SliderDefaults.colors(
+                    thumbColor = KlasikPalette.Cream,
+                    activeTrackColor = KlasikPalette.Brass.copy(alpha = 0.85f),
+                    inactiveTrackColor = KlasikPalette.MetalBorder.copy(alpha = 0.45f),
+                    disabledThumbColor = KlasikPalette.MetalBorder,
+                    disabledActiveTrackColor = KlasikPalette.MetalBorder.copy(alpha = 0.3f),
+                    disabledInactiveTrackColor = KlasikPalette.MetalBorder.copy(alpha = 0.3f)
+                )
+            )
         }
     }
 }

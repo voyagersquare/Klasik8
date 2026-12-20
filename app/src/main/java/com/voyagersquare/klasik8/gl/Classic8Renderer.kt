@@ -39,7 +39,10 @@ class Classic8Renderer(
     private var encoderWidth: Int = 0
     private var encoderHeight: Int = 0
     private var recordingStartNs: Long = 0L
+    private var pauseStartedNs: Long = 0L
+    private var totalPausedNs: Long = 0L
     @Volatile private var isRecording: Boolean = false
+    @Volatile private var isRecordingPaused: Boolean = false
 
     private var previewWidth: Int = 0
     private var previewHeight: Int = 0
@@ -208,13 +211,33 @@ class Classic8Renderer(
             encoderWidth = width
             encoderHeight = height
             recordingStartNs = startTimeNs
+            pauseStartedNs = 0L
+            totalPausedNs = 0L
+            isRecordingPaused = false
             isRecording = true
+        }
+    }
+
+    fun setRecordingPaused(paused: Boolean) {
+        glHandler.post {
+            if (!isRecording) return@post
+            if (paused && !isRecordingPaused) {
+                isRecordingPaused = true
+                pauseStartedNs = System.nanoTime()
+            } else if (!paused && isRecordingPaused) {
+                totalPausedNs += (System.nanoTime() - pauseStartedNs).coerceAtLeast(0L)
+                pauseStartedNs = 0L
+                isRecordingPaused = false
+            }
         }
     }
 
     fun stopRecordingEncoder(onComplete: () -> Unit) {
         glHandler.post {
             isRecording = false
+            isRecordingPaused = false
+            pauseStartedNs = 0L
+            totalPausedNs = 0L
             eglCore?.let { core ->
                 if (encoderSurface != EGL14.EGL_NO_SURFACE) {
                     if (previewSurface != EGL14.EGL_NO_SURFACE) {
@@ -418,11 +441,11 @@ class Classic8Renderer(
         }
 
         // 2) Draw held film frame to hardware MediaCodec encoder Surface
-        if (isRecording && encoderSurface != EGL14.EGL_NO_SURFACE) {
+        if (isRecording && !isRecordingPaused && encoderSurface != EGL14.EGL_NO_SURFACE) {
             core.makeCurrent(encoderSurface)
             GLES20.glViewport(0, 0, encoderWidth, encoderHeight)
             renderFilmPass(encoderWidth, encoderHeight, currentParams)
-            val ptsNs = (nowNs - recordingStartNs).coerceAtLeast(0L)
+            val ptsNs = (nowNs - recordingStartNs - totalPausedNs).coerceAtLeast(0L)
             core.setPresentationTime(encoderSurface, ptsNs)
             core.swapBuffers(encoderSurface)
             onEncoderFrameDrawn()

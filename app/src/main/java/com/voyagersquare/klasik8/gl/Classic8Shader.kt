@@ -297,62 +297,84 @@ object Classic8Shader {
             }
             vec2 safeUv = clamp(texUv, vec2(0.002), vec2(0.998));
 
-            // --- Vintage lens optical softness + subtle corner chromatic aberration ---
-            // Smooth nonlinear ramp:
-            //   0%    -> razor sharp
-            //   24%   -> default subtle vintage glass (crisp center, soft edges)
-            //   50-80%-> progressively softer with details clearly emerging as slider goes down
-            //   100%  -> strongly blurry dreamy vintage lens while preserving larger recognizable details
+            // --- Vintage glass -> Dreamy uncoated plastic lens effect ---
+            //   0%      -> razor sharp
+            //   24%     -> default subtle vintage glass (crisp center, soft corners, zero distortion)
+            //   50-80%  -> progressively softer retro lens (more detail revealed as slider lowers)
+            //   85-100% -> authentic cheap plastic meniscus lens: heavy dreamy center+edge blur,
+            //              subtle barrel curve, red/blue radial dispersion, milky highlight veiling glare
             float s = clamp(uSoftness, 0.0, 1.0);
+            float plastic = smoothstep(0.55, 1.0, s);
+            float plasticStrong = plastic * plastic;
             float blurCurve = s * s * 0.65 + s * 0.35;
-            float edgeDist = length((vUv - center) * vec2(1.0, 1.0 / max(aspect, 0.6)));
-            vec2 texel = vec2(1.0) / max(uResolution, vec2(1.0));
-            float caAmt = s * edgeDist * edgeDist * 0.0034;
-            vec2 caDir = normalize(vUv - center + vec2(0.00001));
 
-            float rCh = texture2D(uFrameTex, clamp(safeUv + caDir * caAmt, vec2(0.001), vec2(0.999))).r;
-            float gCh = texture2D(uFrameTex, safeUv).g;
-            float bCh = texture2D(uFrameTex, clamp(safeUv - caDir * caAmt, vec2(0.001), vec2(0.999))).b;
+            vec2 centeredUv = safeUv - center;
+            float rSq = dot(centeredUv, centeredUv);
+            // Subtle barrel distortion characteristic of cheap curved plastic meniscus lenses
+            vec2 lensUv = center + centeredUv * (1.0 + plasticStrong * 0.14 * rSq);
+            vec2 baseUv = clamp(lensUv, vec2(0.002), vec2(0.998));
+
+            float edgeDist = length((vUv - center) * vec2(1.0, 1.0 / max(aspect, 0.6)));
+            float edgeSq = edgeDist * edgeDist;
+            vec2 texel = vec2(1.0) / max(uResolution, vec2(1.0));
+            vec2 caDir = normalize(vUv - center + vec2(0.00001));
+            // Mild CA below 60%, unmistakable plastic-lens color fringing at 80–100%
+            float caAmt = s * edgeSq * (0.0034 + plasticStrong * 0.0145);
+
+            float rCh = texture2D(uFrameTex, clamp(baseUv + caDir * caAmt, vec2(0.001), vec2(0.999))).r;
+            float gCh = texture2D(uFrameTex, baseUv).g;
+            float bCh = texture2D(uFrameTex, clamp(baseUv - caDir * caAmt, vec2(0.001), vec2(0.999))).b;
             vec3 sharp = vec3(rCh, gCh, bCh);
 
-            // 13-tap overlapping Gaussian disc (silky-smooth even at 100%, zero cross-hatch artifacts)
+            // 13-tap overlapping Gaussian disc — pushes strongly outward toward corners at plastic max
             float resScale = clamp(min(uResolution.x, uResolution.y) / 720.0, 0.85, 1.65);
-            float r1 = (0.40 + edgeDist * 0.90) * (0.20 + blurCurve * 2.55) * resScale;
-            float r2 = r1 * 1.45;
-            float r3 = r1 * 2.15;
+            float centerGain = 0.20 + blurCurve * 2.55 + plasticStrong * 2.65;
+            float edgeGain = edgeDist * (0.90 + plasticStrong * 2.45);
+            float r1 = (0.40 + edgeGain) * centerGain * resScale;
+            float r2 = r1 * 1.48;
+            float r3 = r1 * 2.18;
+
+            // Extra subtle radial smear vector (plastic lens spherical aberration at edges)
+            vec2 smear = caDir * (plasticStrong * edgeSq * 7.5 * resScale) * texel;
+
             vec3 blur = sharp * 0.14
                 + (
-                    texture2D(uFrameTex, clamp(safeUv + vec2( r1, 0.0) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2(-r1, 0.0) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2(0.0,  r1) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2(0.0, -r1) * texel, vec2(0.001), vec2(0.999))).rgb
+                    texture2D(uFrameTex, clamp(baseUv + vec2( r1, 0.0) * texel + smear, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2(-r1, 0.0) * texel - smear, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2(0.0,  r1) * texel + smear * 0.5, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2(0.0, -r1) * texel - smear * 0.5, vec2(0.001), vec2(0.999))).rgb
                 ) * 0.095
                 + (
-                    texture2D(uFrameTex, clamp(safeUv + vec2( r2,  r2) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2(-r2,  r2) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2( r2, -r2) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2(-r2, -r2) * texel, vec2(0.001), vec2(0.999))).rgb
+                    texture2D(uFrameTex, clamp(baseUv + vec2( r2,  r2) * texel + smear * 0.7, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2(-r2,  r2) * texel - smear * 0.3, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2( r2, -r2) * texel + smear * 0.3, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2(-r2, -r2) * texel - smear * 0.7, vec2(0.001), vec2(0.999))).rgb
                 ) * 0.075
                 + (
-                    texture2D(uFrameTex, clamp(safeUv + vec2( r3, 0.0) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2(-r3, 0.0) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2(0.0,  r3) * texel, vec2(0.001), vec2(0.999))).rgb +
-                    texture2D(uFrameTex, clamp(safeUv + vec2(0.0, -r3) * texel, vec2(0.001), vec2(0.999))).rgb
+                    texture2D(uFrameTex, clamp(baseUv + vec2( r3, 0.0) * texel + smear * 1.1, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2(-r3, 0.0) * texel - smear * 1.1, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2(0.0,  r3) * texel + smear * 0.6, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(baseUv + vec2(0.0, -r3) * texel - smear * 0.6, vec2(0.001), vec2(0.999))).rgb
                 ) * 0.045;
 
-            float softMix = clamp(s * (0.16 + edgeDist * 0.24) + pow(max(s, 0.0001), 2.2) * 0.62, 0.0, 0.90);
+            float softMix = clamp(s * (0.16 + edgeDist * 0.24) + pow(max(s, 0.0001), 2.1) * 0.68, 0.0, 0.96);
             vec3 col = mix(sharp, blur, softMix);
 
-            // Subtle warm red-amber film halation around brightest highlights
-            float hRad = max(r3 * 1.10, 2.4);
+            // Warm red-amber film halation + milky uncoated plastic lens veiling glare at max
+            float hRad = max(r3 * 1.15, 2.4);
             vec3 wideBlur = (
-                texture2D(uFrameTex, clamp(safeUv + vec2( hRad * texel.x, 0.0), vec2(0.001), vec2(0.999))).rgb +
-                texture2D(uFrameTex, clamp(safeUv + vec2(-hRad * texel.x, 0.0), vec2(0.001), vec2(0.999))).rgb +
-                texture2D(uFrameTex, clamp(safeUv + vec2(0.0,  hRad * texel.y), vec2(0.001), vec2(0.999))).rgb +
-                texture2D(uFrameTex, clamp(safeUv + vec2(0.0, -hRad * texel.y), vec2(0.001), vec2(0.999))).rgb
+                texture2D(uFrameTex, clamp(baseUv + vec2( hRad * texel.x, 0.0), vec2(0.001), vec2(0.999))).rgb +
+                texture2D(uFrameTex, clamp(baseUv + vec2(-hRad * texel.x, 0.0), vec2(0.001), vec2(0.999))).rgb +
+                texture2D(uFrameTex, clamp(baseUv + vec2(0.0,  hRad * texel.y), vec2(0.001), vec2(0.999))).rgb +
+                texture2D(uFrameTex, clamp(baseUv + vec2(0.0, -hRad * texel.y), vec2(0.001), vec2(0.999))).rgb
             ) * 0.25;
-            float halMask = smoothstep(0.72, 0.99, luma(wideBlur));
+            float halMask = smoothstep(0.68, 0.99, luma(wideBlur));
             col += vec3(0.24, 0.075, 0.020) * halMask * (s * 0.52);
+            // Dreamy milky highlight bloom typical of uncoated plastic toy camera lenses
+            float veil = smoothstep(0.45, 0.95, luma(wideBlur)) * plasticStrong * 0.22;
+            col = mix(col, wideBlur * vec3(1.02, 0.99, 0.93) + vec3(0.06, 0.05, 0.04), clamp(veil, 0.0, 0.35));
+            // Gentle corner falloff characteristic of plastic meniscus optics
+            col *= (1.0 - smoothstep(0.28, 0.90, edgeDist) * (plasticStrong * 0.28));
 
             // Apply exposure flicker + 1–2s breathing wave (in linear-ish space before film curve!)
             col = clamp(col * uExposureMul, 0.0, 1.0);
