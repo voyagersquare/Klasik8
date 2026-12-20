@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Klasik 8</string>
+    <string name="permission_camera_title">Pristup kameri</string>
+    <string name="permission_camera_desc">Klasik 8 treba pristup kameri kako bi snimao autentične 8mm filmove s prikazom efekata uživo.</string>
+    <string name="permission_grant">Dozvoli kameru</string>
+    <string name="film_lab_title">Filmski laboratorij</string>
+    <string name="gallery_title">Arhiva snimaka</string>
+</resources>
