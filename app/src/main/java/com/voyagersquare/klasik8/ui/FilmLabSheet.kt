@@ -262,7 +262,7 @@ fun FilmLabSheet(
                 onChange = { onParamsChange(params.copy(colorStrength = it)) }
             )
             FilmSlider(
-                label = "Mekoća leće i halacija (blaga)",
+                label = "Mekoća i zamućenost leće (halacija)",
                 value = params.softness,
                 onChange = { onParamsChange(params.copy(softness = it)) }
             )

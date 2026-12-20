@@ -124,11 +124,10 @@ fun CameraScreen(
 
     // Viewfinder aspect matches actual recorded video geometry
     val targetAspect = remember(params.gateFormat, params.lockLandscape4x3, isLandscape) {
-        val base = if (params.gateFormat == GateFormat.WIDE_16_9) 16f / 9f else 4f / 3f
-        when {
-            params.lockLandscape4x3 && params.gateFormat != GateFormat.WIDE_16_9 -> 4f / 3f
-            isLandscape -> base
-            else -> 1f / base
+        when (params.gateFormat) {
+            GateFormat.SQUARE_1_1 -> 1f
+            GateFormat.WIDE_16_9 -> if (isLandscape) 16f / 9f else 9f / 16f
+            else -> if (params.lockLandscape4x3 || isLandscape) 4f / 3f else 3f / 4f
         }
     }
 

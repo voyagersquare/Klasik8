@@ -12,6 +12,18 @@ class SettingsStore(context: Context) {
         val resName = prefs.getString("resolution", RecordingResolution.FHD_1080.name)
         val audioName = prefs.getString("audio_mode", AudioMode.SILENT.name)
 
+        // One-time migration for upgrades from v1.0.0 (which defaulted lock_landscape_4x3 to false)
+        val migratedV11 = prefs.getBoolean("migrated_v11_ratio", false)
+        val lock4x3 = if (!migratedV11) {
+            prefs.edit()
+                .putBoolean("lock_landscape_4x3", true)
+                .putBoolean("migrated_v11_ratio", true)
+                .apply()
+            true
+        } else {
+            prefs.getBoolean("lock_landscape_4x3", true)
+        }
+
         return FilmParameters(
             stock = FilmStock.entries.firstOrNull { it.id == stockId } ?: FilmStock.KODA_50,
             gateFormat = GateFormat.entries.firstOrNull { it.id == gateId } ?: GateFormat.ROUNDED_4_3,
@@ -20,7 +32,7 @@ class SettingsStore(context: Context) {
                 .getOrDefault(RecordingResolution.FHD_1080),
             audioMode = runCatching { AudioMode.valueOf(audioName ?: "") }
                 .getOrDefault(AudioMode.SILENT),
-            lockLandscape4x3 = prefs.getBoolean("lock_landscape_4x3", false),
+            lockLandscape4x3 = lock4x3,
             grain = prefs.getFloat("grain", 0.72f).coerceIn(0f, 1f),
             weave = prefs.getFloat("weave", 0.62f).coerceIn(0f, 1f),
             dirt = prefs.getFloat("dirt", 0.65f).coerceIn(0f, 1f),

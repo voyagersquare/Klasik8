@@ -51,7 +51,8 @@ enum class GateFormat(
     ROUNDED_4_3(0, "4:3 OKV", "4:3 Zaobljeni rubovi", 4, 3),
     FULL_4_3(1, "4:3", "Puni 4:3 (arhivski)", 4, 3),
     SPROCKET_8MM(2, "PERF 8", "Traka s perforacijom", 4, 3),
-    WIDE_16_9(3, "16:9", "Široki 16:9", 16, 9)
+    WIDE_16_9(3, "16:9", "Široki 16:9", 16, 9),
+    SQUARE_1_1(4, "1:1", "1:1 Kvadrat (iste strane)", 1, 1)
 }
 
 enum class AudioMode(
@@ -87,7 +88,8 @@ data class FilmParameters(
     val fps: Int = 16,
     val resolution: RecordingResolution = RecordingResolution.FHD_1080,
     val audioMode: AudioMode = AudioMode.SILENT,
-    val lockLandscape4x3: Boolean = false,
+    /** Classic Regular 8mm film is always horizontal 4:3 (not tall portrait 3:4). */
+    val lockLandscape4x3: Boolean = true,
     /** Coarser Regular 8mm grain — default slightly stronger than Super 8 (0.72). */
     val grain: Float = 0.72f,
     /** Mechanical gate weave & occasional sprocket hop (0.62). */
@@ -100,7 +102,7 @@ data class FilmParameters(
     val flicker: Float = 0.60f,
     /** Color emulation strength (1.0 = full Kodachrome look). */
     val colorStrength: Float = 1.0f,
-    /** Vintage D-mount optical softness — subtle crisp center with soft edge falloff & mild halation (0.24). */
+    /** Vintage D-mount optical softness — subtle at default (0.24), strong dreamy blur at 1.00. */
     val softness: Float = 0.24f,
     /** Natural lens vignette (0.46). */
     val vignette: Float = 0.46f

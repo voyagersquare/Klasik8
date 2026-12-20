@@ -406,10 +406,13 @@ class MainActivity : ComponentActivity() {
         isLandscape: Boolean,
         lockLandscape4x3: Boolean
     ): Pair<Int, Int> {
+        val evenShort = (shortEdge / 8) * 8
+        if (gate == GateFormat.SQUARE_1_1) {
+            return evenShort to evenShort
+        }
         val isWide = gate == GateFormat.WIDE_16_9
         val ratio = if (isWide) 16.0 / 9.0 else 4.0 / 3.0
         val longEdge = ((shortEdge * ratio).toInt() + 4) / 8 * 8
-        val evenShort = (shortEdge / 8) * 8
         return when {
             lockLandscape4x3 && !isWide -> longEdge to evenShort
             isLandscape -> longEdge to evenShort

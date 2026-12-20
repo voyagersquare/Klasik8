@@ -298,11 +298,16 @@ object Classic8Shader {
             vec2 safeUv = clamp(texUv, vec2(0.002), vec2(0.998));
 
             // --- Vintage lens optical softness + subtle corner chromatic aberration ---
-            // Real 8mm lenses (e.g. Bolex Yvar) are crisp at center with gentle edge falloff,
-            // unlike blurry YouTube/telecine transfers.
+            // Smooth nonlinear ramp:
+            //   0%    -> razor sharp
+            //   24%   -> default subtle vintage glass (crisp center, soft edges)
+            //   50-80%-> progressively softer with details clearly emerging as slider goes down
+            //   100%  -> strongly blurry dreamy vintage lens while preserving larger recognizable details
+            float s = clamp(uSoftness, 0.0, 1.0);
+            float blurCurve = s * s * 0.65 + s * 0.35;
             float edgeDist = length((vUv - center) * vec2(1.0, 1.0 / max(aspect, 0.6)));
             vec2 texel = vec2(1.0) / max(uResolution, vec2(1.0));
-            float caAmt = uSoftness * edgeDist * edgeDist * 0.0028;
+            float caAmt = s * edgeDist * edgeDist * 0.0034;
             vec2 caDir = normalize(vUv - center + vec2(0.00001));
 
             float rCh = texture2D(uFrameTex, clamp(safeUv + caDir * caAmt, vec2(0.001), vec2(0.999))).r;
@@ -310,20 +315,36 @@ object Classic8Shader {
             float bCh = texture2D(uFrameTex, clamp(safeUv - caDir * caAmt, vec2(0.001), vec2(0.999))).b;
             vec3 sharp = vec3(rCh, gCh, bCh);
 
-            // Subtle 4-tap optical softness (sharper center, gentle softness toward corners)
-            float blurRad = (0.45 + edgeDist * 1.55) * (0.25 + uSoftness * 0.85);
-            vec3 blur = (
-                texture2D(uFrameTex, clamp(safeUv + vec2( texel.x,  texel.y) * blurRad, vec2(0.001), vec2(0.999))).rgb +
-                texture2D(uFrameTex, clamp(safeUv + vec2(-texel.x,  texel.y) * blurRad, vec2(0.001), vec2(0.999))).rgb +
-                texture2D(uFrameTex, clamp(safeUv + vec2( texel.x, -texel.y) * blurRad, vec2(0.001), vec2(0.999))).rgb +
-                texture2D(uFrameTex, clamp(safeUv + vec2(-texel.x, -texel.y) * blurRad, vec2(0.001), vec2(0.999))).rgb
-            ) * 0.25;
+            // 13-tap overlapping Gaussian disc (silky-smooth even at 100%, zero cross-hatch artifacts)
+            float resScale = clamp(min(uResolution.x, uResolution.y) / 720.0, 0.85, 1.65);
+            float r1 = (0.40 + edgeDist * 0.90) * (0.20 + blurCurve * 2.55) * resScale;
+            float r2 = r1 * 1.45;
+            float r3 = r1 * 2.15;
+            vec3 blur = sharp * 0.14
+                + (
+                    texture2D(uFrameTex, clamp(safeUv + vec2( r1, 0.0) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2(-r1, 0.0) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2(0.0,  r1) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2(0.0, -r1) * texel, vec2(0.001), vec2(0.999))).rgb
+                ) * 0.095
+                + (
+                    texture2D(uFrameTex, clamp(safeUv + vec2( r2,  r2) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2(-r2,  r2) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2( r2, -r2) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2(-r2, -r2) * texel, vec2(0.001), vec2(0.999))).rgb
+                ) * 0.075
+                + (
+                    texture2D(uFrameTex, clamp(safeUv + vec2( r3, 0.0) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2(-r3, 0.0) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2(0.0,  r3) * texel, vec2(0.001), vec2(0.999))).rgb +
+                    texture2D(uFrameTex, clamp(safeUv + vec2(0.0, -r3) * texel, vec2(0.001), vec2(0.999))).rgb
+                ) * 0.045;
 
-            float softMix = clamp(uSoftness * (0.14 + edgeDist * 0.34), 0.0, 0.48);
+            float softMix = clamp(s * (0.16 + edgeDist * 0.24) + pow(max(s, 0.0001), 2.2) * 0.62, 0.0, 0.90);
             vec3 col = mix(sharp, blur, softMix);
 
             // Subtle warm red-amber film halation around brightest highlights
-            float hRad = max(blurRad * 2.8, 2.2);
+            float hRad = max(r3 * 1.10, 2.4);
             vec3 wideBlur = (
                 texture2D(uFrameTex, clamp(safeUv + vec2( hRad * texel.x, 0.0), vec2(0.001), vec2(0.999))).rgb +
                 texture2D(uFrameTex, clamp(safeUv + vec2(-hRad * texel.x, 0.0), vec2(0.001), vec2(0.999))).rgb +
@@ -331,7 +352,7 @@ object Classic8Shader {
                 texture2D(uFrameTex, clamp(safeUv + vec2(0.0, -hRad * texel.y), vec2(0.001), vec2(0.999))).rgb
             ) * 0.25;
             float halMask = smoothstep(0.72, 0.99, luma(wideBlur));
-            col += vec3(0.24, 0.075, 0.020) * halMask * (uSoftness * 0.48);
+            col += vec3(0.24, 0.075, 0.020) * halMask * (s * 0.52);
 
             // Apply exposure flicker + 1–2s breathing wave (in linear-ish space before film curve!)
             col = clamp(col * uExposureMul, 0.0, 1.0);
@@ -401,18 +422,18 @@ object Classic8Shader {
             float vig = 1.0 - smoothstep(0.38, 0.92, vigDist) * (uVignette * 0.78);
             col *= vig;
 
-            // --- Classic Regular 8mm Gate Frame Masks ---
+            // --- Classic Regular 8mm Gate Frame Masks (aspect-corrected circular corners) ---
             vec3 gateBlack = vec3(0.014, 0.012, 0.010);
-            if (uGateFormat == 0) {
-                // ROUNDED_4_3 — Authentic slightly rounded film gate corners (matches Screenshot 578)
-                vec2 gatePos = (vUv - center + uWeaveOffset * 0.25);
-                float dGate = roundedBoxSDF(gatePos, vec2(0.492, 0.492), 0.048);
+            if (uGateFormat == 0 || uGateFormat == 4) {
+                // ROUNDED_4_3 and SQUARE_1_1 — Authentic circular rounded film gate corners
+                vec2 gatePos = (vUv - center + uWeaveOffset * 0.25) * vec2(aspect, 1.0);
+                float dGate = roundedBoxSDF(gatePos, vec2(0.492 * aspect, 0.492), 0.048);
                 float mask = 1.0 - smoothstep(-0.004, 0.012, dGate);
                 col = mix(gateBlack, col, mask);
             } else if (uGateFormat == 1) {
                 // FULL_4_3 — Subtle soft gate edge
-                vec2 gatePos = (vUv - center + uWeaveOffset * 0.20);
-                float dGate = roundedBoxSDF(gatePos, vec2(0.498, 0.498), 0.014);
+                vec2 gatePos = (vUv - center + uWeaveOffset * 0.20) * vec2(aspect, 1.0);
+                float dGate = roundedBoxSDF(gatePos, vec2(0.498 * aspect, 0.498), 0.014);
                 float mask = 1.0 - smoothstep(-0.002, 0.008, dGate);
                 col = mix(gateBlack, col, mask);
             } else if (uGateFormat == 2) {
@@ -437,8 +458,8 @@ object Classic8Shader {
                 }
             } else {
                 // WIDE_16_9 — Clean soft corner darkening
-                vec2 gatePos = (vUv - center + uWeaveOffset * 0.18);
-                float dGate = roundedBoxSDF(gatePos, vec2(0.496, 0.494), 0.022);
+                vec2 gatePos = (vUv - center + uWeaveOffset * 0.18) * vec2(aspect, 1.0);
+                float dGate = roundedBoxSDF(gatePos, vec2(0.496 * aspect, 0.494), 0.022);
                 float mask = 1.0 - smoothstep(-0.003, 0.009, dGate);
                 col = mix(gateBlack, col, mask);
             }
