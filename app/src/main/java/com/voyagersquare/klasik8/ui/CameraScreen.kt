@@ -35,13 +35,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cameraswitch
-import androidx.compose.material.icons.rounded.FlashOff
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.ui.res.painterResource
+import com.voyagersquare.klasik8.R
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -233,7 +228,7 @@ fun CameraScreen(
                     if (capabilities.hasFlash) {
                         IconButton(onClick = onTorchToggle, modifier = Modifier.size(38.dp)) {
                             Icon(
-                                imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                                painter = painterResource(if (torchEnabled) R.drawable.ic_flash_on else R.drawable.ic_flash_off),
                                 contentDescription = "Svjetlo",
                                 tint = if (torchEnabled) KlasikPalette.AmberLamp else KlasikPalette.CreamMuted,
                                 modifier = Modifier.size(20.dp)
@@ -243,7 +238,7 @@ fun CameraScreen(
 
                     IconButton(onClick = onOpenFilmLab, modifier = Modifier.size(38.dp)) {
                         Icon(
-                            imageVector = Icons.Rounded.Tune,
+                            painter = painterResource(R.drawable.ic_tune),
                             contentDescription = "Filmski laboratorij",
                             tint = KlasikPalette.Cream,
                             modifier = Modifier.size(21.dp)
@@ -483,7 +478,7 @@ fun CameraScreen(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.PhotoLibrary,
+                                painter = painterResource(R.drawable.ic_photo_library),
                                 contentDescription = "Arhiva snimaka",
                                 tint = KlasikPalette.CreamMuted,
                                 modifier = Modifier.size(22.dp)
@@ -531,7 +526,7 @@ fun CameraScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Cameraswitch,
+                            painter = painterResource(R.drawable.ic_cameraswitch),
                             contentDescription = "Promijeni kameru",
                             tint = if (isRecording) KlasikPalette.MetalBorder else KlasikPalette.Cream,
                             modifier = Modifier.size(24.dp)
@@ -562,7 +557,7 @@ private fun PermissionScreen(onRequestPermission: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Videocam,
+                painter = painterResource(R.drawable.ic_videocam),
                 contentDescription = null,
                 tint = KlasikPalette.Brass,
                 modifier = Modifier.size(38.dp)
